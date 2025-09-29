@@ -1,0 +1,75 @@
+services:
+  mysql:
+    image: mysql:8
+    environment:
+      MYSQL_ROOT_PASSWORD: secret
+      MYSQL_DATABASE: absensi
+    ports:
+      - "3306:3306"
+    volumes:
+      - dbdata:/var/lib/mysql
+      - ./sql:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: [ "CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-psecret" ]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  attendance-app:
+    build: ../attendance-service
+    env_file: .env
+    ports:
+      - "3003:3003"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    volumes:
+      - ../attendance-service:/usr/src/app
+      - /usr/src/app/node_modules # <--- TAMBAHKAN BARIS INI
+    working_dir: /usr/src/app
+    command: npm run dev
+
+  employee-app:
+    build: .
+    env_file: .env
+    ports:
+      - "3002:3002"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    volumes:
+      - .:/usr/src/app
+      - /usr/src/app/node_modules # <--- disarankan juga
+    working_dir: /usr/src/app
+    command: npm run dev
+
+  auth-app:
+    build: ../auth-service
+    env_file: .env
+    ports:
+      - "3001:3001"
+    depends_on:
+      mysql:
+        condition: service_healthy
+    volumes:
+      - ../auth-service:/usr/src/app
+      - /usr/src/app/node_modules # <--- disarankan juga
+    working_dir: /usr/src/app
+    command: npm run dev
+
+  gateway:
+    build: ../gateway
+    env_file: .env
+    ports: [ "8080:8080" ]
+    depends_on:
+      - auth-app
+      - employee-app
+      - attendance-app
+    volumes:
+      - ../gateway:/usr/src/app
+      - /usr/src/app/node_modules
+    working_dir: /usr/src/app
+    command: npm start
+
+volumes:
+  dbdata:
